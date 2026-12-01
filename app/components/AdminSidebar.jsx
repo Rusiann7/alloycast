@@ -222,6 +222,14 @@ export default function AdminSidebar() {
             isMobileOpen={isMobileOpen}
           />
           <SidebarLink
+            icon="warning"
+            label="THRESHOLD"
+            href="/admin/threshold"
+            linkName={linkName}
+            isCollapsed={isCollapsed}
+            isMobileOpen={isMobileOpen}
+          />
+          <SidebarLink
             icon="calendar_today"
             label="ORDERS"
             href="/admin/reservations"

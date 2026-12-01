@@ -1,16 +1,31 @@
 import Image from "next/image";
+import { getStockThreshold } from "../../helpers/inventoryHelpers";
 
-export default function CriticalStockModal({ isOpen, onClose, items }) {
+export default function CriticalStockModal({
+  isOpen,
+  onClose,
+  onProceed,
+  items,
+}) {
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div className="bg-modal-background w-full max-w-6xl rounded-lg p-8 flex flex-col max-h-[90vh]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="critical-stock-title"
+        className="bg-modal-background w-full max-w-6xl rounded-lg p-8 flex flex-col max-h-[90vh]"
+      >
         <div className="flex justify-between items-center mb-6 shrink-0">
-          <h4 className="text-xl font-black font-headline uppercase italic text-font-color">
-            Critical Stock Alert
+          <h4
+            id="critical-stock-title"
+            className="text-xl font-black font-headline uppercase italic text-font-color"
+          >
+            Low Stocks on Products
           </h4>
           <button
             onClick={onClose}
+            aria-label="Dismiss low stock alert"
             className="material-symbols-outlined opacity-50 hover:opacity-100"
           >
             close
@@ -64,12 +79,12 @@ export default function CriticalStockModal({ isOpen, onClose, items }) {
                       </td>
                       <td className="px-6 py-4 text-center">
                         <span className="text-red-500 font-black text-lg bg-primary-container/10 px-3 py-1 rounded">
-                          {item.stock}
+                          {item.stock}/{getStockThreshold(item)}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-center">
                         <span className="text-md opacity-60 italic font-bold">
-                          {item.reorder_point || 2}
+                          {getStockThreshold(item)}
                         </span>
                       </td>
                     </tr>
@@ -87,6 +102,20 @@ export default function CriticalStockModal({ isOpen, onClose, items }) {
               </p>
             </div>
           )}
+        </div>
+        <div className="flex flex-col-reverse sm:flex-row justify-end gap-3 mt-6 shrink-0">
+          <button
+            onClick={onClose}
+            className="px-6 py-3 rounded-lg border border-white/20 text-white/80 font-headline font-bold uppercase tracking-widest hover:bg-white/10 transition-colors"
+          >
+            Dismiss
+          </button>
+          <button
+            onClick={onProceed}
+            className="px-6 py-3 rounded-lg bg-primary-container text-black font-headline font-black uppercase tracking-widest hover:brightness-110 transition-all"
+          >
+            Proceed to Threshold
+          </button>
         </div>
       </div>
     </div>

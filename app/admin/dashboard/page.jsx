@@ -21,6 +21,7 @@ import {
   computeTopProducts,
   mergeCustomerDetails,
 } from "../../../helpers/dashboardHelpers";
+import { isLowStock } from "../../../helpers/inventoryHelpers";
 import { exportToExcelFile } from "../../../utils/exportExcelAdminDashboard";
 import { DateRangePicker } from "../../../components/DateRangePicker";
 
@@ -133,10 +134,10 @@ export default function AdminDashboard() {
         totalReservations: resData?.length || 0,
         pendingReservations:
           resData?.filter((r) => r.status === "Pending").length || 0,
-        criticalStockCount: invData?.filter((i) => i.stock <= 2).length || 0,
+        criticalStockCount: invData?.filter(isLowStock).length || 0,
         loading: false,
       });
-      const criticalItems = invData?.filter((i) => i.stock <= 2) || [];
+      const criticalItems = invData?.filter(isLowStock) || [];
       setLowStockProducts(criticalItems);
       const { data: arrivalsData } = await supabase
         .from("Inventory")
@@ -632,6 +633,7 @@ export default function AdminDashboard() {
       <DynamicCriticalStockModal
         isOpen={isStockModalOpen}
         onClose={() => setIsStockModalOpen(false)}
+        onProceed={() => router.push("/admin/threshold")}
         items={lowStockProducts}
       />
 
