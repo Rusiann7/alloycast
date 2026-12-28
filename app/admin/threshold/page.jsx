@@ -14,11 +14,32 @@ export default function AdminThreshold() {
   const [errorMessage, setErrorMessage] = useState("");
 
   const fetchLowStockProducts = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("Inventory")
-      .select("id, item_name, item_image, brand, category, stock, reorder_point")
-      .order("stock", { ascending: true });
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const sevenDaysAgo = new Date(startOfToday);
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
+    const [inventoryResult, posResult, reservationResult] = await Promise.all([
+      supabase
+        .from("Inventory")
+        .select(
+          "id, item_name, item_image, brand, category, stock, reorder_point",
+        )
+        .order("stock", { ascending: true }),
+      supabase
+        .from("POS")
+        .select("product_id, created_at")
+        .gte("created_at", sevenDaysAgo.toISOString()),
+      supabase
+        .from("Reservation")
+        .select("inventory_id, created_at, fulfillment_status")
+        .or("payment_status.eq.Paid,fulfillment_status.eq.Completed")
+        .gte("created_at", sevenDaysAgo.toISOString()),
+    ]);
+
+    const error =
+      inventoryResult.error || posResult.error || reservationResult.error;
     if (error) {
       console.error("Error fetching low stock products:", error);
       setErrorMessage("Unable to load low stock products. Please try again.");
@@ -26,7 +47,50 @@ export default function AdminThreshold() {
       return;
     }
 
-    setProducts((data || []).filter(isLowStock));
+    const salesByProduct = new Map();
+    const sales = [
+      ...(posResult.data || []).map(({ product_id, created_at }) => ({
+        productId: product_id,
+        createdAt: created_at,
+      })),
+      ...(reservationResult.data || [])
+        .filter(
+          ({ fulfillment_status }) =>
+            !["Cancelled", "Declined"].includes(fulfillment_status),
+        )
+        .map(({ inventory_id, created_at }) => ({
+          productId: inventory_id,
+          createdAt: created_at,
+        })),
+    ];
+
+    sales.forEach(({ productId, createdAt }) => {
+      if (productId == null || !createdAt) return;
+
+      const key = String(productId);
+      const stats = salesByProduct.get(key) || {
+        purchasesToday: 0,
+        soldWithinSevenDays: false,
+      };
+      stats.soldWithinSevenDays = true;
+      if (new Date(createdAt) >= startOfToday) stats.purchasesToday += 1;
+      salesByProduct.set(key, stats);
+    });
+
+    const productsWithThresholds = (inventoryResult.data || []).map((item) => {
+      const baseThreshold = getStockThreshold(item);
+      const sales = salesByProduct.get(String(item.id));
+      const threshold =
+        sales?.purchasesToday > 2
+          ? baseThreshold + 2
+          : !sales?.soldWithinSevenDays
+            ? Math.max(2, baseThreshold - 2)
+            : baseThreshold;
+
+      return { ...item, reorder_point: threshold };
+    });
+
+    setProducts(productsWithThresholds.filter(isLowStock));
     setErrorMessage("");
     setLoading(false);
   }, []);
