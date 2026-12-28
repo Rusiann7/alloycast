@@ -55,6 +55,29 @@ export default function POSModal({
     }
   };
 
+  const handleQuantityStep = (step) => {
+    const currentQuantity = parseInt(quantity, 10);
+    const nextQuantity = Math.max(
+      1,
+      (isNaN(currentQuantity) ? 0 : currentQuantity) + step,
+    );
+
+    if (
+      orderOptions === "Order" &&
+      selectedItem?.stock > 0 &&
+      nextQuantity > selectedItem.stock
+    ) {
+      setQuantity(selectedItem.stock);
+      showToast(
+        `Quantity capped at maximum available stock (${selectedItem.stock})`,
+        "error",
+      );
+      return;
+    }
+
+    setQuantity(nextQuantity);
+  };
+
   const handleConfirm = () => {
     const parsedQuantity = parseInt(quantity, 10);
     if (isNaN(parsedQuantity) || parsedQuantity < 1) {
@@ -113,13 +136,31 @@ export default function POSModal({
             </div>
             <div className="flex justify-between">
               <label htmlFor="">Quantity: </label>
-              <input
-                type="number"
-                placeholder="1"
-                className="w-15 bg-input-field text-white/90 p-2 rounded-lg text-center"
-                value={quantity}
-                onChange={handleQuantityChange}
-              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Decrease quantity"
+                  className="w-8 h-8 rounded-lg bg-primary-container text-black hover:brightness-110"
+                  onClick={() => handleQuantityStep(-1)}
+                >
+                  -
+                </button>
+                <input
+                  type="number"
+                  placeholder="1"
+                  className="w-15 bg-input-field text-white/90 p-2 rounded-lg text-center"
+                  value={quantity}
+                  onChange={handleQuantityChange}
+                />
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  className="w-8 h-8 rounded-lg bg-primary-container text-black hover:brightness-110"
+                  onClick={() => handleQuantityStep(1)}
+                >
+                  +
+                </button>
+              </div>
             </div>
             <div>
               <label htmlFor="">Available Stocks: </label>

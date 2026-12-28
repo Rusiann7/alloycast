@@ -328,7 +328,10 @@ export default function Product() {
                   type="text"
                   className="w-full bg-input-field border-b-2 border-transparent focus:border-primary-container focus:outline-none py-4 pl-14 pr-6 rounded-lg text-md text-white/90 font-headline tracking-widest placeholder:text-white/80 transition-all font-bold"
                   placeholder="Hot Wheels, Bburago, etc..."
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
                 />
               </div>
             </div>
