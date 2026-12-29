@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import { createClient } from "../../../lib/supabase/client";
-import { getStockThreshold, isLowStock } from "../../../helpers/inventoryHelpers";
+import { isLowStock } from "../../../helpers/inventoryHelpers";
 import { TableSkeleton } from "../../components/Skeleton";
 
 const supabase = createClient();
@@ -17,25 +17,25 @@ export default function AdminThreshold() {
     const now = new Date();
     const startOfToday = new Date(now);
     startOfToday.setHours(0, 0, 0, 0);
-    const sevenDaysAgo = new Date(startOfToday);
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    const startOfTomorrow = new Date(startOfToday);
+    startOfTomorrow.setDate(startOfTomorrow.getDate() + 1);
 
     const [inventoryResult, posResult, reservationResult] = await Promise.all([
       supabase
         .from("Inventory")
-        .select(
-          "id, item_name, item_image, brand, category, stock, reorder_point",
-        )
+        .select("id, item_name, item_image, brand, category, stock")
         .order("stock", { ascending: true }),
       supabase
         .from("POS")
-        .select("product_id, created_at")
-        .gte("created_at", sevenDaysAgo.toISOString()),
+        .select("product_id, quantity, created_at")
+        .gte("created_at", startOfToday.toISOString())
+        .lt("created_at", startOfTomorrow.toISOString()),
       supabase
         .from("Reservation")
-        .select("inventory_id, created_at, fulfillment_status")
+        .select("inventory_id, quantity, created_at, fulfillment_status")
         .or("payment_status.eq.Paid,fulfillment_status.eq.Completed")
-        .gte("created_at", sevenDaysAgo.toISOString()),
+        .gte("created_at", startOfToday.toISOString())
+        .lt("created_at", startOfTomorrow.toISOString()),
     ]);
 
     const error =
@@ -47,10 +47,11 @@ export default function AdminThreshold() {
       return;
     }
 
-    const salesByProduct = new Map();
-    const sales = [
-      ...(posResult.data || []).map(({ product_id, created_at }) => ({
+    const purchasesByProduct = new Map();
+    const purchases = [
+      ...(posResult.data || []).map(({ product_id, quantity, created_at }) => ({
         productId: product_id,
+        quantity,
         createdAt: created_at,
       })),
       ...(reservationResult.data || [])
@@ -58,34 +59,34 @@ export default function AdminThreshold() {
           ({ fulfillment_status }) =>
             !["Cancelled", "Declined"].includes(fulfillment_status),
         )
-        .map(({ inventory_id, created_at }) => ({
+        .map(({ inventory_id, quantity, created_at }) => ({
           productId: inventory_id,
+          quantity,
           createdAt: created_at,
         })),
     ];
 
-    sales.forEach(({ productId, createdAt }) => {
-      if (productId == null || !createdAt) return;
+    purchases.forEach(({ productId, quantity, createdAt }) => {
+      const purchasedQuantity = Number(quantity);
+      if (
+        productId == null ||
+        !createdAt ||
+        !Number.isFinite(purchasedQuantity) ||
+        purchasedQuantity <= 0
+      ) {
+        return;
+      }
 
       const key = String(productId);
-      const stats = salesByProduct.get(key) || {
-        purchasesToday: 0,
-        soldWithinSevenDays: false,
-      };
-      stats.soldWithinSevenDays = true;
-      if (new Date(createdAt) >= startOfToday) stats.purchasesToday += 1;
-      salesByProduct.set(key, stats);
+      purchasesByProduct.set(
+        key,
+        (purchasesByProduct.get(key) || 0) + purchasedQuantity,
+      );
     });
 
     const productsWithThresholds = (inventoryResult.data || []).map((item) => {
-      const baseThreshold = getStockThreshold(item);
-      const sales = salesByProduct.get(String(item.id));
-      const threshold =
-        sales?.purchasesToday > 2
-          ? baseThreshold + 2
-          : !sales?.soldWithinSevenDays
-            ? Math.max(2, baseThreshold - 2)
-            : baseThreshold;
+      const purchasesToday = purchasesByProduct.get(String(item.id)) || 0;
+      const threshold = purchasesToday > 2 ? 4 : 2;
 
       return { ...item, reorder_point: threshold };
     });
@@ -193,7 +194,7 @@ export default function AdminThreshold() {
                     </td>
                     <td className="px-6 py-4 text-center">
                       <span className="text-red-300 bg-red-500/15 px-3 py-1 rounded font-black text-lg">
-                        {item.stock}/{getStockThreshold(item)}
+                        {item.stock}/{item.reorder_point}
                       </span>
                     </td>
                     <td className="px-6 py-4">
